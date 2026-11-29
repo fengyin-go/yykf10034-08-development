@@ -40,13 +40,24 @@
     <table class="data-table">
       <thead>
         <tr>
+          <th v-if="meta.key === 'schedule'">选馆入口</th>
           <th v-for="column in meta.fields" :key="column">{{ column }}</th>
           <th>当前状态</th>
           <th>可执行动作</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
+        <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)" :class="{ 'row-selected': meta.key === 'schedule' && selectedScheduleId === Number(row.id) }">
+          <td v-if="meta.key === 'schedule'" class="row-actions">
+            <button
+              class="link"
+              type="button"
+              :data-testid="`select-schedule-${row.id}`"
+              @click="selectSchedule(row)"
+            >
+              {{ selectedScheduleId === Number(row.id) ? '已选·办理中' : '选馆办理' }}
+            </button>
+          </td>
           <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
           <td>{{ row.status }}</td>
           <td class="row-actions">
@@ -63,12 +74,19 @@
           </td>
         </tr>
         <tr v-if="!rows.length">
-          <td :colspan="meta.fields.length + 2" class="empty-state">
+          <td :colspan="meta.fields.length + 2 + (meta.key === 'schedule' ? 1 : 0)" class="empty-state">
             暂无{{ meta.name }}数据，可先登记{{ meta.entity }}
           </td>
         </tr>
       </tbody>
     </table>
+
+    <VenueBookingPanel
+      v-if="meta.key === 'schedule'"
+      ref="bookingPanelRef"
+      :schedules="rows"
+      :selected-schedule-id="selectedScheduleId"
+    />
 
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
@@ -140,6 +158,7 @@ import {
   executeDataFlow,
 } from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
+import VenueBookingPanel from './VenueBookingPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -151,6 +170,15 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const selectedScheduleId = ref<number | null>(null)
+const bookingPanelRef = ref<InstanceType<typeof VenueBookingPanel> | null>(null)
+
+function selectSchedule(row: EntryRow) {
+  selectedScheduleId.value = Number(row.id)
+  errorMessage.value = ''
+  bookingPanelRef.value?.syncSelectedSchedule()
+  void bookingPanelRef.value?.loadBookingView()
+}
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -218,6 +246,11 @@ async function reload() {
     const payload = await listEntries(meta.key, filters.value)
     rows.value = payload.items
     total.value = payload.total
+    if (meta.key === 'schedule' && selectedScheduleId.value) {
+      const stillExists = rows.value.some((row) => Number(row.id) === selectedScheduleId.value)
+      if (!stillExists) selectedScheduleId.value = null
+      await bookingPanelRef.value?.loadBookingView()
+    }
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '业务列表读取失败'
   }

@@ -29,3 +29,8 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class BookingPayload(BaseModel):
+    """场地预约请求：指定候选场馆；schedule 由路径参数给出。"""
+    venue_id: int

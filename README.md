@@ -77,3 +77,27 @@ npm run dev
 - 后端各业务模块位于 `backend/app/services/`，业务字段及动作由各服务声明。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 赛程选馆与场地预约
+
+赛程编排从「候选场馆清单」按比赛日期和容纳人数筛选场馆并发起预约，入口在赛程编排工作台
+（`frontend/src/views/VenueBookingPanel.vue`），后端由 `app/services/booking.py` 与
+`app/routers/booking.py` 提供：
+
+| 接口 | 作用 |
+| --- | --- |
+| `GET /api/venue-candidates?date=&capacity=&schedule_id=` | 候选场馆清单，每条标明所需人数、比赛日与可约/不可约原因 |
+| `POST /api/schedules/{id}/venue-hold` | 进入选馆办理暂留（暂留不是正式占用） |
+| `POST /api/schedules/{id}/venue-booking` | 提交正式预约，成功产生「已确认」占用回执 |
+| `POST /api/schedules/{id}/venue-hold/release` | 放弃暂留，回候选清单重新选馆 |
+| `GET /api/schedules/{id}/booking-view` | 办理页核对：原选馆暂留是否有效、正式占用最终给了哪场 |
+
+预约规则：
+
+- 同一场馆同一比赛日只能有一张「已确认」占用回执；并发或重复提交正式预约时，
+  后来的一方收到占用冲突、不产生回执，赛程仍为待确认，可回同一份候选清单按原人数、日期另选。
+- 暂留不阻塞其他赛程提交正式预约；正式回执落定后，同场馆同日的其他暂留自动失效。
+- 只有持正式占用回执的赛程才能执行「确认赛程」（门禁在 `ScheduleService.run_action`，
+  暂留资格不能用于确认比赛）。
+- 种子数据包含周六 `2026-12-05` 两场 180 人半决赛（赛程 10/11）与东馆(200)/西馆(260)/南馆(150)，
+  可直接演练「甲先暂留东馆不提交、乙直接正式预约东馆、甲另选西馆」的完整冲突剧本。

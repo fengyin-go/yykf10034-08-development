@@ -1,6 +1,13 @@
 import { request } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
+import type {
+  ActionResult,
+  CandidateResult,
+  EntryRow,
+  OverviewResult,
+  PageResult,
+  ScheduleBookingView,
+} from '@/data/types'
 
 export { moduleMeta }
 
@@ -74,5 +81,57 @@ export async function executeDataFlow(
     method: 'POST',
     body: JSON.stringify({ action: flowName, remark: params || '' }),
   })
+  return await response.json()
+}
+
+// ── 场地预约：候选场馆清单、暂留、正式预约、办理页核对 ──
+async function bookingPost(
+  path: string,
+  body?: Record<string, number>,
+): Promise<ActionResult & { entry: any }> {
+  const response = await request(path, {
+    method: 'POST',
+    body: JSON.stringify(body ?? {}),
+  })
+  return await response.json()
+}
+
+export async function fetchVenueCandidates(
+  date: string,
+  capacity: number,
+  scheduleId?: number,
+): Promise<CandidateResult> {
+  const params = new URLSearchParams({ date, capacity: String(capacity) })
+  if (scheduleId) params.set('schedule_id', String(scheduleId))
+  const response = await request(`/api/venue-candidates?${params.toString()}`)
+  if (!response.ok) throw new Error('候选场馆清单读取失败')
+  return await response.json()
+}
+
+export async function holdVenue(
+  scheduleId: number,
+  venueId: number,
+): Promise<ActionResult & { entry: any }> {
+  return bookingPost(`/api/schedules/${scheduleId}/venue-hold`, { venue_id: venueId })
+}
+
+export async function submitVenueBooking(
+  scheduleId: number,
+  venueId: number,
+): Promise<ActionResult & { entry: any }> {
+  return bookingPost(`/api/schedules/${scheduleId}/venue-booking`, { venue_id: venueId })
+}
+
+export async function releaseVenueHold(
+  scheduleId: number,
+): Promise<ActionResult & { entry: any }> {
+  return bookingPost(`/api/schedules/${scheduleId}/venue-hold/release`)
+}
+
+export async function fetchScheduleBookingView(
+  scheduleId: number,
+): Promise<ScheduleBookingView> {
+  const response = await request(`/api/schedules/${scheduleId}/booking-view`)
+  if (!response.ok) throw new Error('赛程预约办理情况读取失败')
   return await response.json()
 }
